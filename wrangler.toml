@@ -1,0 +1,21 @@
+name = "oread"
+main = "src/index.ts"
+compatibility_date = "2024-06-20"
+
+[durable_objects]
+bindings = [
+  { name = "STORE", class_name = "BookmarkStore" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BookmarkStore"]
+
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "oread-assets"
+
+# Set these via `wrangler secret put`:
+# TELEGRAM_BOT_TOKEN - your bot token from @BotFather
+# TELEGRAM_WEBHOOK_SECRET - secret token for webhook verification
+# ALLOWED_CHAT_IDS - comma-separated chat IDs (e.g. "123456,789012")
