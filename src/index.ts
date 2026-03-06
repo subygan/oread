@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import type { Env } from "./types";
 import { handleTelegramWebhook } from "./writers/telegram";
 
@@ -6,6 +7,23 @@ export { BookmarkStore } from "./store";
 
 type HonoEnv = { Bindings: Env };
 const app = new Hono<HonoEnv>();
+
+app.use(
+  "*",
+  cors({
+    origin: (origin) => {
+      const host = origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
+      if (host === "localhost") return origin;
+      return host === "suriya.cc" || host.endsWith(".suriya.cc") ||
+        host === "oread.pw" || host.endsWith(".oread.pw")
+        ? origin
+        : "";
+    },
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type", "X-Telegram-Bot-Api-Secret-Token"],
+    maxAge: 86400,
+  })
+);
 
 // Singleton DO stub — all data lives in one instance
 function getStore(env: Env) {

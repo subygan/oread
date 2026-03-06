@@ -123,6 +123,23 @@ export class BookmarkStore extends DurableObject<Env> {
     );
   }
 
+  async updateItemByTelegramMessage(
+    messageId: number,
+    chatId: number,
+    content: string | null,
+    caption: string | null
+  ) {
+    this.ensureSchema();
+    this.ctx.storage.sql.exec(
+      `UPDATE items SET content = ?, caption = ?
+       WHERE id = (SELECT item_id FROM telegram_messages WHERE message_id = ? AND chat_id = ? LIMIT 1)`,
+      content,
+      caption,
+      messageId,
+      chatId
+    );
+  }
+
   async findSectionByTelegramMessage(
     messageId: number,
     chatId: number

@@ -24,6 +24,7 @@ interface TelegramMessage {
 interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
+  edited_message?: TelegramMessage;
 }
 
 function extractUrls(message: TelegramMessage): string[] {
@@ -76,8 +77,9 @@ export async function handleTelegramWebhook(
   store: DurableObjectStub<BookmarkStore>,
   env: Env
 ): Promise<Response> {
-  const message = update.message;
+  const message = update.message ?? update.edited_message;
   if (!message) return new Response("ok");
+  const isEdit = !!update.edited_message;
 
   // Auth: check chat ID whitelist
   const allowedIds = env.ALLOWED_CHAT_IDS.split(",").map((id) => parseInt(id.trim(), 10));
@@ -190,6 +192,18 @@ export async function handleTelegramWebhook(
   }
 
   if (items.length === 0) return new Response("ok");
+
+  // If this is an edit, update existing items instead of creating new ones
+  if (isEdit) {
+    const item = items[0]; // edits only affect a single message
+    await store.updateItemByTelegramMessage(
+      message.message_id,
+      message.chat.id,
+      item.content ?? null,
+      item.caption ?? null
+    );
+    return new Response("ok");
+  }
 
   const writeReq: WriteRequest = {
     section_id: sectionId,
