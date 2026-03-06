@@ -86,6 +86,74 @@ app.get("/assets/:id", async (c) => {
   return new Response(object.body, { headers });
 });
 
+// Migration: fetch from old service and import with correct dates
+app.post("/migrate", async (c) => {
+  const secret = c.req.header("X-Telegram-Bot-Api-Secret-Token");
+  if (c.env.TELEGRAM_WEBHOOK_SECRET && secret !== c.env.TELEGRAM_WEBHOOK_SECRET) {
+    return c.json({ error: "unauthorized" }, 403);
+  }
+
+  const SOURCE_URL = "https://olivier.fly.dev/combined/575182560/suriya/";
+  const resp = await fetch(SOURCE_URL);
+  const json = (await resp.json()) as { data: Record<string, Record<string, unknown>> };
+  const data = json.data;
+
+  const store = getStore(c.env);
+  await store.clearAll();
+
+  const dates = Object.keys(data).sort();
+  let totalItems = 0;
+
+  const batch: { date: string; items: { type: string; content: string | null; caption: string | null }[] }[] = [];
+
+  for (const date of dates) {
+    const entry = data[date];
+    const items: { type: string; content: string | null; caption: string | null }[] = [];
+
+    // URL-keyed entries
+    for (const [key, value] of Object.entries(entry)) {
+      if (key === "_telegram_messages") continue;
+      if (key.startsWith("http") && Array.isArray(value)) {
+        const title = (value as string[])[0] ?? null;
+        items.push({ type: "url", content: key, caption: title });
+      }
+    }
+
+    // _telegram_messages
+    const messages = entry._telegram_messages as { text: string | null; sub_text: string }[] | undefined;
+    if (messages) {
+      for (const msg of messages) {
+        if (!msg.text) continue;
+        const urlRegex = /https?:\/\/[^\s]+/g;
+        const urls = msg.text.match(urlRegex) ?? [];
+        const subText = msg.sub_text
+          ? msg.sub_text.replace(/<li>/g, "- ").replace(/<\/li>/g, "\n").replace(/<[^>]*>/g, "").trim()
+          : "";
+
+        if (urls.length > 0) {
+          const textWithoutUrls = msg.text.replace(urlRegex, "").trim();
+          const caption = [textWithoutUrls, subText].filter(Boolean).join("\n") || null;
+          for (const url of urls) {
+            items.push({ type: "url", content: url, caption });
+          }
+        } else {
+          const content = [msg.text, subText].filter(Boolean).join("\n");
+          if (content) items.push({ type: "text", content, caption: null });
+        }
+      }
+    }
+
+    if (items.length > 0) {
+      batch.push({ date, items });
+      totalItems += items.length;
+    }
+  }
+
+  await store.migrateBatch(batch, "telegram");
+
+  return c.json({ migrated: { dates: dates.length, items: totalItems } });
+});
+
 // Health check
 app.get("/", (c) => c.json({ status: "ok", service: "oread" }));
 

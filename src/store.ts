@@ -184,6 +184,36 @@ export class BookmarkStore extends DurableObject<Env> {
     }));
   }
 
+  async clearAll() {
+    this.ensureSchema();
+    this.ctx.storage.sql.exec(`DELETE FROM telegram_messages`);
+    this.ctx.storage.sql.exec(`DELETE FROM items`);
+    this.ctx.storage.sql.exec(`DELETE FROM assets`);
+    this.ctx.storage.sql.exec(`DELETE FROM sections`);
+  }
+
+  async migrateBatch(
+    entries: { date: string; items: { type: string; content: string | null; caption: string | null }[] }[],
+    source: string
+  ) {
+    this.ensureSchema();
+    for (const entry of entries) {
+      const createdAt = `${entry.date} 00:00:00`;
+      for (const item of entry.items) {
+        const sectionId = crypto.randomUUID();
+        const itemId = crypto.randomUUID();
+        this.ctx.storage.sql.exec(
+          `INSERT INTO sections (id, created_at, source) VALUES (?, ?, ?)`,
+          sectionId, createdAt, source
+        );
+        this.ctx.storage.sql.exec(
+          `INSERT INTO items (id, section_id, type, content, caption, asset_id, metadata, created_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          itemId, sectionId, item.type, item.content, item.caption, null, null, createdAt, source
+        );
+      }
+    }
+  }
+
   async getAssetMeta(id: string): Promise<Omit<Asset, "data"> | null> {
     this.ensureSchema();
     const rows = this.ctx.storage.sql
