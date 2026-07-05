@@ -10,7 +10,8 @@ export class BookmarkStore extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS sections (
         id TEXT PRIMARY KEY,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        source TEXT NOT NULL
+        source TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'inbox'
       );
 
       CREATE TABLE IF NOT EXISTS items (
@@ -41,6 +42,17 @@ export class BookmarkStore extends DurableObject<Env> {
         PRIMARY KEY (message_id, chat_id)
       );
     `);
+
+    // Backfill the channel column for databases created before it existed.
+    // ALTER throws if the column is already present, so ignore that error.
+    try {
+      this.ctx.storage.sql.exec(
+        `ALTER TABLE sections ADD COLUMN channel TEXT NOT NULL DEFAULT 'inbox'`
+      );
+    } catch {
+      // column already exists — nothing to do
+    }
+
     this.initialized = true;
   }
 
@@ -51,9 +63,10 @@ export class BookmarkStore extends DurableObject<Env> {
 
     // Create section if it doesn't exist
     this.ctx.storage.sql.exec(
-      `INSERT OR IGNORE INTO sections (id, source) VALUES (?, ?)`,
+      `INSERT OR IGNORE INTO sections (id, source, channel) VALUES (?, ?, ?)`,
       sectionId,
-      request.source
+      request.source,
+      request.channel ?? "inbox"
     );
 
     const items: Item[] = [];
@@ -101,8 +114,8 @@ export class BookmarkStore extends DurableObject<Env> {
     }
 
     const section = this.ctx.storage.sql
-      .exec(`SELECT id, created_at, source FROM sections WHERE id = ?`, sectionId)
-      .one() as { id: string; created_at: string; source: string };
+      .exec(`SELECT id, created_at, source, channel FROM sections WHERE id = ?`, sectionId)
+      .one() as { id: string; created_at: string; source: string; channel: string };
 
     return { ...section, items };
   }
@@ -155,11 +168,18 @@ export class BookmarkStore extends DurableObject<Env> {
     return row.length > 0 ? (row[0].section_id as string) : null;
   }
 
-  async listSections(): Promise<Section[]> {
+  async listSections(channel?: string): Promise<Section[]> {
     this.ensureSchema();
-    const sections = this.ctx.storage.sql
-      .exec(`SELECT id, created_at, source FROM sections ORDER BY created_at DESC`)
-      .toArray() as { id: string; created_at: string; source: string }[];
+    const sections = (
+      channel
+        ? this.ctx.storage.sql.exec(
+            `SELECT id, created_at, source, channel FROM sections WHERE channel = ? ORDER BY created_at DESC`,
+            channel
+          )
+        : this.ctx.storage.sql.exec(
+            `SELECT id, created_at, source, channel FROM sections ORDER BY created_at DESC`
+          )
+    ).toArray() as { id: string; created_at: string; source: string; channel: string }[];
 
     const items = this.ctx.storage.sql
       .exec(

@@ -1,6 +1,15 @@
 import type { Env, NewItem, WriteRequest } from "../types";
 import type { BookmarkStore } from "../store";
 
+// Maps a Telegram chat ID to the channel its messages are stored under.
+// Chats not listed here default to "inbox". (The chat must also be in ALLOWED_CHAT_IDS.)
+// Note: if the "readlater" basic group is upgraded to a supergroup, its ID changes
+// to a -100… form and this entry must be updated.
+const CHANNEL_BY_CHAT_ID: Record<number, string> = {
+  [-1004479898231]: "read-later", // "readlater" supergroup (current)
+  [-5585403593]: "read-later", // legacy basic-group ID, kept during the upgrade transition
+};
+
 interface TelegramFile {
   file_id: string;
   file_unique_id: string;
@@ -9,7 +18,7 @@ interface TelegramFile {
 
 interface TelegramMessage {
   message_id: number;
-  chat: { id: number };
+  chat: { id: number; type?: string; title?: string };
   text?: string;
   caption?: string;
   photo?: (TelegramFile & { width: number; height: number })[];
@@ -25,6 +34,8 @@ interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
   edited_message?: TelegramMessage;
+  channel_post?: TelegramMessage;
+  edited_channel_post?: TelegramMessage;
 }
 
 function extractUrls(message: TelegramMessage): string[] {
@@ -77,15 +88,23 @@ export async function handleTelegramWebhook(
   store: DurableObjectStub<BookmarkStore>,
   env: Env
 ): Promise<Response> {
-  const message = update.message ?? update.edited_message;
+  const message =
+    update.message ??
+    update.edited_message ??
+    update.channel_post ??
+    update.edited_channel_post;
   if (!message) return new Response("ok");
-  const isEdit = !!update.edited_message;
+  const isEdit = !!update.edited_message || !!update.edited_channel_post;
 
   // Auth: check chat ID whitelist
   const allowedIds = env.ALLOWED_CHAT_IDS.split(",").map((id) => parseInt(id.trim(), 10));
   if (!allowedIds.includes(message.chat.id)) {
     return new Response("unauthorized", { status: 403 });
   }
+
+  // Route to a channel based on which chat the message came from.
+  // Anything not listed here falls back to the default inbox.
+  const channel = CHANNEL_BY_CHAT_ID[message.chat.id] ?? "inbox";
 
   // Determine section: if replying to a message, attach to the same section
   let sectionId: string | undefined;
@@ -209,6 +228,7 @@ export async function handleTelegramWebhook(
     section_id: sectionId,
     items,
     source: "telegram",
+    channel,
   };
 
   const section = await store.write(writeReq);

@@ -47,7 +47,8 @@ app.post("/webhook/telegram", async (c) => {
 // Read all sections
 app.get("/items", async (c) => {
   const store = getStore(c.env);
-  const sections = await store.listSections();
+  const channel = c.req.query("channel");
+  const sections = await store.listSections(channel);
   const base = c.env.PUBLIC_URL.replace(/\/$/, "");
 
   const withUrls = sections.map((section) => ({

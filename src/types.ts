@@ -28,6 +28,7 @@ export interface Section {
   id: string;
   created_at: string;
   source: string;
+  channel: string;
   items: Item[];
 }
 
@@ -46,6 +47,7 @@ export interface WriteRequest {
   section_id?: string; // attach to existing section, or omit to create new
   items: NewItem[];
   source: string;
+  channel?: string; // logical bucket, e.g. "inbox" (default) or "read-later"
 }
 
 export interface NewItem {

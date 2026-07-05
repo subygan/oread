@@ -24,6 +24,21 @@ new_sqlite_classes = ["BookmarkStore"]
 binding = "ASSETS_BUCKET"
 bucket_name = "oread-assets"
 
+[observability]
+enabled = false
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+persist = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false
+persist = true
+head_sampling_rate = 1
+
 # Set these via `wrangler secret put`:
 # TELEGRAM_BOT_TOKEN - your bot token from @BotFather
 # TELEGRAM_WEBHOOK_SECRET - secret token for webhook verification

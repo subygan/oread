@@ -8,6 +8,7 @@
     "tail": "wrangler tail"
   },
   "dependencies": {
+    "@cloudflare/workerd-darwin-arm64": "^1.20260704.1",
     "hono": "^4.4.0"
   },
   "devDependencies": {
